@@ -5,23 +5,15 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getDream, createDream as createDreamService, deleteDream } from '../services/dreams';
 import { initializeFireState } from '../services/fire';
+import { generateMilestonesWithAI } from '../services/ai';
 import { supabase } from '../services/supabase';
 import type { Dream } from '../types';
 
-// Fallback milestone generation when Edge Functions aren't deployed.
-// Generates sensible placeholder milestones based on the dream title.
-async function createFallbackMilestones(dreamId: string) {
-  const fallback = [
-    'Define what success looks like',
-    'Research and gather resources',
-    'Create a step-by-step action plan',
-    'Complete the first small action',
-    'Review progress and adjust',
-    'Hit the halfway mark',
-    'Push through to completion',
-  ];
+// Generate milestones using Claude AI and insert into Supabase
+async function generateAndInsertMilestones(dreamId: string, dreamTitle: string) {
+  const milestoneTitles = await generateMilestonesWithAI(dreamTitle);
 
-  const milestones = fallback.map((title, index) => ({
+  const milestones = milestoneTitles.map((title, index) => ({
     dream_id: dreamId,
     title,
     order: index + 1,
@@ -30,20 +22,6 @@ async function createFallbackMilestones(dreamId: string) {
 
   const { error } = await supabase.from('milestones').insert(milestones);
   if (error) throw error;
-}
-
-// Try Edge Function first, fall back to local insert
-async function generateMilestonesSafe(dreamId: string, dreamTitle: string) {
-  try {
-    const { data, error } = await supabase.functions.invoke('generate-milestones', {
-      body: { dream_id: dreamId, dream_title: dreamTitle },
-    });
-    if (error) throw error;
-    return data;
-  } catch (err) {
-    console.log('Edge Function not available, using fallback milestones:', err);
-    await createFallbackMilestones(dreamId);
-  }
 }
 
 export function useDream(userId: string | undefined) {
@@ -80,8 +58,8 @@ export function useDream(userId: string | undefined) {
       // Initialize fire state for user
       await initializeFireState(userId);
 
-      // Generate milestones (tries Edge Function, falls back to local)
-      await generateMilestonesSafe(newDream.id, newDream.title);
+      // Generate milestones via Claude AI
+      await generateAndInsertMilestones(newDream.id, newDream.title);
 
       return newDream;
     } catch (err: any) {
