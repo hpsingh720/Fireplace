@@ -1,105 +1,95 @@
 // ============================================================
-// Fire Visual Component – Core UX centerpiece
+// Fire Visual Component – Advanced Reanimated Lottie Edition
 // ============================================================
 
+import LottieView from 'lottie-react-native';
 import React, { useEffect, useRef } from 'react';
-import { View, StyleSheet, Animated, Text } from 'react-native';
-import { Colors, FontSize, FontWeight, Spacing, BorderRadius, Shadows } from '../constants/theme';
-import { getFireLevel, type FireLevel } from '../types';
+import { StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming
+} from 'react-native-reanimated';
+import { BorderRadius, Colors, FontSize, FontWeight, Spacing } from '../constants/theme';
 
 interface FireVisualProps {
-  intensity: number;
+  intensity: number; // 0 = embers, scaling up to 10+ for roaring
 }
 
-const fireConfig: Record<FireLevel, { emoji: string; label: string; color: string; scale: number }> = {
-  embers: { emoji: '🪨', label: 'Embers', color: Colors.dark.textMuted, scale: 0.8 },
-  small: { emoji: '🔥', label: 'Small Flame', color: Colors.fire.ember, scale: 1.0 },
-  medium: { emoji: '🔥', label: 'Warm Fire', color: Colors.fire.flame, scale: 1.3 },
-  roaring: { emoji: '🔥', label: 'Roaring Fire!', color: Colors.fire.glow, scale: 1.6 },
-};
-
 export function FireVisual({ intensity }: FireVisualProps) {
-  const level = getFireLevel(intensity);
-  const config = fireConfig[level];
-  const pulseAnim = useRef(new Animated.Value(1)).current;
-  const glowAnim = useRef(new Animated.Value(0.3)).current;
+  const animationRef = useRef<LottieView>(null);
+
+  // Reanimated Shared Values for butter-smooth transitions
+  const fireScale = useSharedValue(0.3);
+  const fireOpacity = useSharedValue(0.5);
 
   useEffect(() => {
-    // Pulse animation — faster for higher intensity
-    const duration = level === 'roaring' ? 800 : level === 'medium' ? 1200 : 1600;
-    const maxScale = config.scale + 0.1;
+    // 1. Calculate dynamic states based on intensity
+    // Cap the visual growth at an intensity of 10 for the math, but let the number keep going
+    const normalizedIntensity = Math.min(Math.max(intensity, 0), 10);
 
-    const pulse = Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, {
-          toValue: maxScale,
-          duration: duration,
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulseAnim, {
-          toValue: config.scale,
-          duration: duration,
-          useNativeDriver: true,
-        }),
-      ])
-    );
+    // Scale goes from 0.4 (tiny) to 1.5 (massive)
+    const targetScale = 0.4 + (normalizedIntensity * 0.11);
 
-    const glow = Animated.loop(
-      Animated.sequence([
-        Animated.timing(glowAnim, {
-          toValue: level === 'embers' ? 0.1 : 0.6,
-          duration: duration * 1.5,
-          useNativeDriver: true,
-        }),
-        Animated.timing(glowAnim, {
-          toValue: 0.2,
-          duration: duration * 1.5,
-          useNativeDriver: true,
-        }),
-      ])
-    );
+    // Opacity goes from 0.5 (dim) to 1.0 (bright)
+    const targetOpacity = 0.5 + (normalizedIntensity * 0.05);
 
-    pulse.start();
-    glow.start();
+    // Speed goes from 0.5x (slow smolder) to 1.8x (aggressive burn)
+    const targetSpeed = 0.5 + (normalizedIntensity * 0.13);
 
-    return () => {
-      pulse.stop();
-      glow.stop();
+    // 2. Animate the visual changes using spring physics
+    fireScale.value = withSpring(targetScale, {
+      damping: 12,
+      stiffness: 90,
+    });
+
+    fireOpacity.value = withTiming(targetOpacity, {
+      duration: 800,
+      easing: Easing.out(Easing.ease),
+    });
+
+    // 3. Update Lottie playback speed
+    if (animationRef.current) {
+      animationRef.current.play();
+      // Note: LottieView speed is set via prop, but playing it here ensures it loops correctly on mount
+    }
+  }, [intensity, fireScale, fireOpacity]);
+
+  // Map Reanimated values to the container style
+  const animatedFireStyles = useAnimatedStyle(() => {
+    return {
+      transform: [{ scale: fireScale.value }],
+      opacity: fireOpacity.value,
     };
-  }, [level]);
+  });
+
+  // Calculate speed for the Lottie prop
+  const normalizedIntensity = Math.min(Math.max(intensity, 0), 10);
+  const animationSpeed = 0.5 + (normalizedIntensity * 0.13);
 
   return (
     <View style={styles.container}>
-      {/* Glow backdrop */}
-      <Animated.View
-        style={[
-          styles.glowBackdrop,
-          {
-            opacity: glowAnim,
-            backgroundColor: config.color,
-            transform: [{ scale: config.scale * 1.5 }],
-          },
-        ]}
-      />
 
-      {/* Fire emoji */}
-      <Animated.Text
-        style={[
-          styles.fireEmoji,
-          { transform: [{ scale: pulseAnim }] },
-        ]}
-      >
-        {config.emoji}
-      </Animated.Text>
-
-      {/* Label */}
-      <Text style={[styles.label, { color: config.color }]}>{config.label}</Text>
+      {/* Dynamic Lottie Wrapper */}
+      <Animated.View style={[styles.animationWrapper, animatedFireStyles]}>
+        <LottieView
+          ref={animationRef}
+          source={require('../../assets/Fire.json')} // Your massive JSON file
+          style={styles.lottieFire}
+          autoPlay
+          loop
+          speed={animationSpeed}
+        />
+      </Animated.View>
 
       {/* Intensity counter */}
       <View style={styles.intensityBadge}>
         <Text style={styles.intensityText}>{intensity}</Text>
-        <Text style={styles.intensityLabel}>intensity</Text>
+        <Text style={styles.intensityLabel}>logs burned</Text>
       </View>
+
     </View>
   );
 }
@@ -109,30 +99,32 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: Spacing.xxl,
+    height: 400, // Fixed height so the scaling fire doesn't push UI around
   },
-  glowBackdrop: {
-    position: 'absolute',
-    width: 200,
-    height: 200,
-    borderRadius: 100,
-    ...Shadows.glow,
+  animationWrapper: {
+    width: 250,
+    height: 250,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  fireEmoji: {
-    fontSize: 100,
-    textAlign: 'center',
-  },
-  label: {
-    fontSize: FontSize.lg,
-    fontWeight: FontWeight.semibold,
-    marginTop: Spacing.md,
+  lottieFire: {
+    width: '100%',
+    height: '100%',
   },
   intensityBadge: {
-    marginTop: Spacing.lg,
+    position: 'absolute',
+    bottom: 20,
     backgroundColor: Colors.dark.surfaceLight,
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.sm,
     borderRadius: BorderRadius.full,
     alignItems: 'center',
+    zIndex: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 5,
+    elevation: 5,
   },
   intensityText: {
     color: Colors.fire.glow,

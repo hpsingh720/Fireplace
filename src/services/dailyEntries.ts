@@ -3,6 +3,7 @@
 // ============================================================
 
 import { supabase } from './supabase';
+import { generateDailyFeedbackWithAI } from './ai';
 import type { DailyEntry } from '../types';
 
 export async function getDailyEntries(userId: string): Promise<DailyEntry[]> {
@@ -38,40 +39,28 @@ export async function submitDailyEntry(
   entryText: string,
   dreamTitle: string
 ) {
-  // Try Edge Function first
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error('Not authenticated');
+
+  // Get personalized AI feedback via Claude
+  let aiResponse: string;
   try {
-    const { data, error } = await supabase.functions.invoke('daily-feedback', {
-      body: { entry_text: entryText, dream_title: dreamTitle },
-    });
-    if (error) throw error;
-    return data;
+    aiResponse = await generateDailyFeedbackWithAI(dreamTitle, entryText);
   } catch (err) {
-    console.log('Edge Function not available, saving entry locally:', err);
-
-    // Fallback: insert directly with a placeholder AI response
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) throw new Error('Not authenticated');
-
-    const fallbackResponses = [
-      "Great progress! Every step forward counts. Keep going! 🔥",
-      "You're building momentum — that's what matters most! 💪",
-      "Consistency is the key to greatness. You showed up today! ⭐",
-      "One day at a time. You're closer than you think! 🌟",
-      "The fact that you logged this means you care. That's powerful! 🚀",
-    ];
-    const aiResponse = fallbackResponses[Math.floor(Math.random() * fallbackResponses.length)];
-
-    const { data, error: insertError } = await supabase
-      .from('daily_entries')
-      .insert({
-        user_id: user.id,
-        entry_text: entryText,
-        ai_response: aiResponse,
-      })
-      .select()
-      .single();
-
-    if (insertError) throw insertError;
-    return { entry: data, ai_response: aiResponse };
+    console.warn('AI feedback failed, using fallback:', err);
+    aiResponse = "Great progress! Every step forward counts. Keep going! 🔥";
   }
+
+  const { data, error: insertError } = await supabase
+    .from('daily_entries')
+    .insert({
+      user_id: user.id,
+      entry_text: entryText,
+      ai_response: aiResponse,
+    })
+    .select()
+    .single();
+
+  if (insertError) throw insertError;
+  return { entry: data, ai_response: aiResponse };
 }
