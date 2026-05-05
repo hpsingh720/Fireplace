@@ -3,11 +3,12 @@
 // ============================================================
 
 import React, { useCallback } from 'react';
-import { View, Text, ScrollView, StyleSheet, RefreshControl, Alert, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, RefreshControl, Alert, TouchableOpacity } from 'react-native';
+import { ScrollView } from 'react-native-gesture-handler';
 import { router } from 'expo-router';
 import { Colors, FontSize, FontWeight, Spacing, Shadows, BorderRadius } from '@/src/constants/theme';
 import { FireVisual } from '@/src/components/FireVisual';
-import { LogButton } from '@/src/components/LogButton';
+import { ThrowableLog } from '@/src/components/ThrowableLog';
 import { useAuth } from '@/src/hooks/useAuth';
 import { useFireState } from '@/src/hooks/useFireState';
 import { useLogs } from '@/src/hooks/useLogs';
@@ -96,8 +97,8 @@ export default function FireScreen() {
           {/* Fire visualization */}
           <FireVisual intensity={fireState?.intensity ?? 0} />
 
-          {/* Add log button */}
-          <LogButton unusedCount={unusedCount} onPress={handleAddLog} />
+          {/* Throwable log — swipe to throw into fire */}
+          <ThrowableLog unusedCount={unusedCount} onThrow={handleAddLog} />
 
           {/* Stats */}
           <View style={styles.statsRow}>
