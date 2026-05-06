@@ -8,7 +8,7 @@ import { Colors, FontSize, FontWeight, Spacing, BorderRadius, Shadows } from '@/
 import { DailyEntryInput } from '@/src/components/DailyEntryInput';
 import { useAuth } from '@/src/hooks/useAuth';
 import { useDream } from '@/src/hooks/useDream';
-import { getDailyEntries, submitDailyEntry } from '@/src/services/dailyEntries';
+import { getDailyEntries, getTodayEntry, submitDailyEntry } from '@/src/services/dailyEntries';
 import type { DailyEntry } from '@/src/types';
 
 export default function JournalScreen() {
@@ -16,12 +16,16 @@ export default function JournalScreen() {
   const { dream } = useDream(user?.id);
   const [entries, setEntries] = React.useState<DailyEntry[]>([]);
   const [refreshing, setRefreshing] = React.useState(false);
+  const [hasLoggedToday, setHasLoggedToday] = React.useState(false);
 
   const fetchEntries = useCallback(async () => {
     if (!user?.id) return;
     try {
       const data = await getDailyEntries(user.id);
       setEntries(data);
+      // Check if user already logged today
+      const todayEntry = await getTodayEntry(user.id);
+      setHasLoggedToday(!!todayEntry);
     } catch (err: any) {
       console.error(err);
     }
@@ -42,6 +46,7 @@ export default function JournalScreen() {
     }
     try {
       await submitDailyEntry(text, dream.title);
+      setHasLoggedToday(true);
       await fetchEntries();
     } catch (err: any) {
       Alert.alert('Error', err.message);
@@ -65,7 +70,15 @@ export default function JournalScreen() {
 
   return (
     <View style={styles.container}>
-      <DailyEntryInput onSubmit={handleSubmit} />
+      {hasLoggedToday ? (
+        <View style={styles.loggedTodayBanner}>
+          <Text style={styles.loggedTodayEmoji}>✨</Text>
+          <Text style={styles.loggedTodayText}>You've already tended your fire today</Text>
+          <Text style={styles.loggedTodaySub}>Come back tomorrow to log more progress</Text>
+        </View>
+      ) : (
+        <DailyEntryInput onSubmit={handleSubmit} />
+      )}
 
       <View style={styles.divider} />
 
@@ -99,4 +112,8 @@ const styles = StyleSheet.create({
   aiText: { color: Colors.fire.glow, fontSize: FontSize.sm, lineHeight: 20, fontStyle: 'italic' },
   empty: { padding: Spacing.xxl, alignItems: 'center' },
   emptyText: { color: Colors.dark.textMuted, fontSize: FontSize.md },
+  loggedTodayBanner: { alignItems: 'center', padding: Spacing.xl, backgroundColor: Colors.dark.surface, borderBottomWidth: 1, borderBottomColor: Colors.dark.border },
+  loggedTodayEmoji: { fontSize: 32, marginBottom: Spacing.sm },
+  loggedTodayText: { color: Colors.fire.glow, fontSize: FontSize.md, fontWeight: FontWeight.semibold, textAlign: 'center' },
+  loggedTodaySub: { color: Colors.dark.textMuted, fontSize: FontSize.sm, marginTop: Spacing.xs, textAlign: 'center' },
 });

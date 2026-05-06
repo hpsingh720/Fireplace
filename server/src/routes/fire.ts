@@ -10,6 +10,10 @@ const router = Router();
 router.use(requireAuth);
 
 // ── GET /api/fire ────────────────────────────────────────────
+// Returns fire state with decay applied: intensity dims by 1
+// per day of inactivity, but never goes below 0. Decay is
+// calculated on read — the stored intensity is untouched so
+// adding a log instantly restores the fire.
 router.get('/', async (req: Request, res: Response) => {
   try {
     const result = await pool.query(
@@ -23,13 +27,28 @@ router.get('/', async (req: Request, res: Response) => {
         fire_state: {
           user_id: req.user!.userId,
           intensity: 0,
+          display_intensity: 0,
           last_updated: new Date().toISOString(),
         },
       });
       return;
     }
 
-    res.json({ fire_state: result.rows[0] });
+    const fireState = result.rows[0];
+
+    // Calculate decay: -1 intensity per day since last log
+    const lastUpdated = new Date(fireState.last_updated);
+    const now = new Date();
+    const msPerDay = 1000 * 60 * 60 * 24;
+    const daysSinceLastLog = Math.floor((now.getTime() - lastUpdated.getTime()) / msPerDay);
+    const displayIntensity = Math.max(0, fireState.intensity - daysSinceLastLog);
+
+    res.json({
+      fire_state: {
+        ...fireState,
+        display_intensity: displayIntensity,
+      },
+    });
   } catch (err: any) {
     console.error('Get fire state error:', err);
     res.status(500).json({ error: 'Failed to get fire state' });

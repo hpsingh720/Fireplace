@@ -30,6 +30,7 @@ export interface Log {
 export interface FireState {
   user_id: string;
   intensity: number;
+  display_intensity?: number;
   last_updated: string;
 }
 

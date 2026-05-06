@@ -33,10 +33,11 @@ export function useDream(userId: string | undefined) {
 
   const createDream = async (title: string, description?: string) => {
     if (!userId) throw new Error('Not authenticated');
+    let newDream: Dream | null = null;
     try {
       setLoading(true);
       setError(null);
-      const newDream = await createDreamService(userId, title, description);
+      newDream = await createDreamService(userId, title, description);
       setDream(newDream);
 
       // Initialize fire state for user
@@ -50,8 +51,20 @@ export function useDream(userId: string | undefined) {
 
       return newDream;
     } catch (err: any) {
+      // If the dream was created but milestones failed (e.g. AI content blocked),
+      // roll back by deleting the dream so the user isn't stuck
+      if (newDream) {
+        try {
+          await deleteDream(newDream.id);
+        } catch {
+          // Ignore cleanup errors
+        }
+        setDream(null);
+      }
       setError(err.message);
-      throw err;
+      throw new Error(
+        'Could not set up that dream — try rephrasing it and we\'ll give it another shot!'
+      );
     } finally {
       setLoading(false);
     }

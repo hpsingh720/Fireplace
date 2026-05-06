@@ -76,13 +76,13 @@ export default function DreamOnboarding() {
           await createDream(dreamTitle);
           setStep('done');
           addMessage(
-            "Your dream is set and milestones are ready! 🎉\n\nLet's get started — head to your milestones tab to begin!",
+            "Your dream is set and milestones are ready! 🎉\n\nHere's how it works:\n\n🪵 Complete milestones → earn logs\n↑ Flick logs into the fire → grow it\n📝 Journal daily → stay connected\n💤 Skip a day → fire dims (but never dies)\n\nHead to your fire — it's waiting for its first log!",
             false
           );
-          // Navigate to main app after a short delay
+          // Navigate to main app after enough time to read
           setTimeout(() => {
             router.replace('/(tabs)/fire');
-          }, 2000);
+          }, 4000);
         } catch (err: any) {
           addMessage(`Oops, something went wrong: ${err.message}. Try again?`, false);
           setStep('confirm');

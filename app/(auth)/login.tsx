@@ -143,7 +143,7 @@ export default function LoginScreen() {
                 onPress={() => setShowPassword(v => !v)}
                 activeOpacity={0.7}
               >
-                <Text style={styles.eyeIcon}>{showPassword ? '🙈' : '👁️'}</Text>
+                <Text style={styles.eyeIcon}>{showPassword ? 'Hide' : 'Show'}</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -284,7 +284,7 @@ const styles = StyleSheet.create({
   },
   passwordRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'stretch',
   },
   passwordInput: {
     flex: 1,
@@ -300,12 +300,14 @@ const styles = StyleSheet.create({
     borderTopRightRadius: BorderRadius.md,
     borderBottomRightRadius: BorderRadius.md,
     paddingHorizontal: Spacing.md,
-    height: '100%',
     justifyContent: 'center',
     alignItems: 'center',
+    minWidth: 56,
   },
   eyeIcon: {
-    fontSize: 18,
+    fontSize: FontSize.xs,
+    color: Colors.dark.textSecondary,
+    fontWeight: FontWeight.medium,
   },
   button: {
     backgroundColor: Colors.fire.ember,

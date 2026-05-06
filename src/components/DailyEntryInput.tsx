@@ -43,6 +43,7 @@ export function DailyEntryInput({ onSubmit, disabled }: DailyEntryInputProps) {
     >
       <View style={styles.container}>
         <Text style={styles.label}>How did today go?</Text>
+        <Text style={styles.hint}>Your coach will respond — and the fire remembers.</Text>
         <TextInput
           style={styles.input}
           placeholder="I worked on..."
@@ -79,6 +80,12 @@ const styles = StyleSheet.create({
     color: Colors.dark.text,
     fontSize: FontSize.lg,
     fontWeight: FontWeight.semibold,
+    marginBottom: 2,
+  },
+  hint: {
+    color: Colors.dark.textMuted,
+    fontSize: FontSize.xs,
+    fontStyle: 'italic',
     marginBottom: Spacing.sm,
   },
   input: {
