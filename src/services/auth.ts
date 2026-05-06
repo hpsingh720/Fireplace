@@ -1,34 +1,43 @@
 // ============================================================
-// Auth Service
+// Auth Service – JWT-based auth via Render API
 // ============================================================
 
-import { supabase } from './supabase';
+import { api, setToken, removeToken } from './api';
+
+interface AuthResponse {
+  user: { id: string; email: string; created_at: string };
+  token: string;
+}
 
 export async function signUp(email: string, password: string) {
-  const { data, error } = await supabase.auth.signUp({ email, password });
-  if (error) throw error;
+  const data = await api<AuthResponse>('/auth/signup', {
+    method: 'POST',
+    body: { email, password },
+    noAuth: true,
+  });
+
+  await setToken(data.token);
   return data;
 }
 
 export async function signIn(email: string, password: string) {
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) throw error;
+  const data = await api<AuthResponse>('/auth/signin', {
+    method: 'POST',
+    body: { email, password },
+    noAuth: true,
+  });
+
+  await setToken(data.token);
   return data;
 }
 
 export async function signOut() {
-  const { error } = await supabase.auth.signOut();
-  if (error) throw error;
+  await removeToken();
 }
 
 export async function getCurrentUser() {
-  const { data: { user }, error } = await supabase.auth.getUser();
-  if (error) throw error;
-  return user;
-}
-
-export async function getSession() {
-  const { data: { session }, error } = await supabase.auth.getSession();
-  if (error) throw error;
-  return session;
+  const data = await api<{ user: { id: string; email: string; created_at: string } }>(
+    '/auth/me'
+  );
+  return data.user;
 }

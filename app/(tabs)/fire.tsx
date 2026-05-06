@@ -1,13 +1,17 @@
 // ============================================================
 // Fire Screen (Home Tab) – 🔥 Core visual + add log
 // ============================================================
+// Now with impact-reactive fire: when a log lands, the fire
+// visually "pops" with a particle burst + brightness flash,
+// mimicking the Pokémon GO berry-impact VFX.
+// ============================================================
 
-import React, { useCallback } from 'react';
+import React, { useCallback, useRef } from 'react';
 import { View, Text, StyleSheet, RefreshControl, Alert, TouchableOpacity } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
 import { router } from 'expo-router';
 import { Colors, FontSize, FontWeight, Spacing, Shadows, BorderRadius } from '@/src/constants/theme';
-import { FireVisual } from '@/src/components/FireVisual';
+import { FireVisual, FireVisualHandle } from '@/src/components/FireVisual';
 import { ThrowableLog } from '@/src/components/ThrowableLog';
 import { useAuth } from '@/src/hooks/useAuth';
 import { useFireState } from '@/src/hooks/useFireState';
@@ -16,11 +20,14 @@ import { useDream } from '@/src/hooks/useDream';
 import { signOut } from '@/src/services/auth';
 
 export default function FireScreen() {
-  const { user } = useAuth();
+  const { user, clearUser } = useAuth();
   const { dream, loading: dreamLoading } = useDream(user?.id);
   const { fireState, addLogToFire, refetch: refetchFire } = useFireState(user?.id);
   const { unusedLogs, unusedCount, totalCount, refetch: refetchLogs } = useLogs(user?.id);
   const [refreshing, setRefreshing] = React.useState(false);
+
+  // Ref to the fire visual so we can trigger impact VFX
+  const fireRef = useRef<FireVisualHandle>(null);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -38,10 +45,19 @@ export default function FireScreen() {
     }
   };
 
+  /** Called at the exact moment the log visually reaches the fire */
+  const handleImpact = useCallback(() => {
+    fireRef.current?.triggerImpact();
+  }, []);
+
   const handleSignOut = () => {
     Alert.alert('Sign Out', 'Are you sure?', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign Out', style: 'destructive', onPress: () => signOut() },
+      { text: 'Sign Out', style: 'destructive', onPress: async () => {
+        await signOut();
+        clearUser();
+        router.replace('/(auth)/login');
+      }},
     ]);
   };
 
@@ -94,11 +110,15 @@ export default function FireScreen() {
             <Text style={styles.dreamTitle}>{dream.title}</Text>
           </View>
 
-          {/* Fire visualization */}
-          <FireVisual intensity={fireState?.intensity ?? 0} />
+          {/* Fire visualization — with impact ref */}
+          <FireVisual ref={fireRef} intensity={fireState?.intensity ?? 0} />
 
-          {/* Throwable log — swipe to throw into fire */}
-          <ThrowableLog unusedCount={unusedCount} onThrow={handleAddLog} />
+          {/* Throwable log — swipe to throw into fire, with impact callback */}
+          <ThrowableLog
+            unusedCount={unusedCount}
+            onThrow={handleAddLog}
+            onImpact={handleImpact}
+          />
 
           {/* Stats */}
           <View style={styles.statsRow}>

@@ -4,13 +4,20 @@
 // The user drags/flicks the log upward toward the fire.
 // On release we capture velocity + direction and animate
 // along a curved trajectory with fake gravity + perspective.
+//
+// Enhanced with:
+// - Drag shadow that shrinks with altitude
+// - Larger, multi-layer ember burst on impact
+// - Haptic feedback on release + impact
+// - Faint motion trail during flight
 // ============================================================
 
 import React, { useCallback } from 'react';
-import { StyleSheet, Text, View, Dimensions } from 'react-native';
+import { Platform, StyleSheet, Text, View, Dimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
+  interpolate,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
@@ -21,6 +28,12 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Colors, FontSize, FontWeight, Spacing, Shadows, BorderRadius } from '../constants/theme';
 
+// Try to import haptics — optional dependency
+let Haptics: any = null;
+try {
+  Haptics = require('expo-haptics');
+} catch {}
+
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 // --- Config ---
@@ -30,17 +43,23 @@ const FIRE_TARGET_Y = -(SCREEN_HEIGHT * 0.35); // How far up the fire is from th
 const TRAJECTORY_DURATION = 600; // ms for the throw arc
 const RESPAWN_DELAY = 800; // ms before log reappears
 
-// Ember particle config
-const NUM_EMBERS = 8;
-const EMBER_COLORS = ['#FF6B35', '#FF8C42', '#FFD166', '#FF4500', '#FFA500'];
+// Ember particle config — enhanced
+const NUM_EMBERS = 14;
+const EMBER_COLORS = ['#FF6B35', '#FF8C42', '#FFD166', '#FF4500', '#FFA500', '#FFEC99', '#FFF8DC'];
+
+// Inner spark particles
+const NUM_SPARKS = 6;
+const SPARK_COLORS = ['#FFFFFF', '#FFE4B5', '#FFD700'];
 
 interface ThrowableLogProps {
   unusedCount: number;
   onThrow: () => void;
+  /** Called at the moment the log "hits" the fire — use for fire impact VFX */
+  onImpact?: () => void;
   disabled?: boolean;
 }
 
-export function ThrowableLog({ unusedCount, onThrow, disabled }: ThrowableLogProps) {
+export function ThrowableLog({ unusedCount, onThrow, onImpact, disabled }: ThrowableLogProps) {
   // Position tracking
   const translateX = useSharedValue(0);
   const translateY = useSharedValue(0);
@@ -49,9 +68,17 @@ export function ThrowableLog({ unusedCount, onThrow, disabled }: ThrowableLogPro
   const opacity = useSharedValue(1);
   const isDragging = useSharedValue(false);
 
-  // Ember burst
+  // Drag shadow
+  const shadowScale = useSharedValue(1);
+  const shadowOpacity = useSharedValue(0.3);
+
+  // Ember burst (main)
   const emberOpacity = useSharedValue(0);
   const emberScale = useSharedValue(0);
+
+  // Inner spark burst
+  const sparkOpacity = useSharedValue(0);
+  const sparkScale = useSharedValue(0);
 
   // Hint pulse
   const hintOpacity = useSharedValue(0.6);
@@ -71,13 +98,29 @@ export function ThrowableLog({ unusedCount, onThrow, disabled }: ThrowableLogPro
 
   const isDisabled = disabled || unusedCount <= 0;
 
+  const triggerHapticRelease = useCallback(() => {
+    if (Haptics) {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    }
+  }, []);
+
+  const triggerHapticImpact = useCallback(() => {
+    if (Haptics) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    }
+    onImpact?.();
+  }, [onImpact]);
+
   const triggerThrow = useCallback(() => {
     onThrow();
   }, [onThrow]);
 
-  const resetLog = useCallback(() => {
-    // noop - just a callback anchor for runOnJS
-  }, []);
+  const scheduleImpact = useCallback(() => {
+    const impactDelay = TRAJECTORY_DURATION * 0.85;
+    setTimeout(() => {
+      triggerHapticImpact();
+    }, impactDelay);
+  }, [triggerHapticImpact]);
 
   // --- Pan Gesture ---
   const panGesture = Gesture.Pan()
@@ -98,13 +141,24 @@ export function ThrowableLog({ unusedCount, onThrow, disabled }: ThrowableLogPro
 
       // Subtle rotation based on horizontal movement
       rotate.value = event.translationX * 0.003;
+
+      // Shadow shrinks and fades as log rises (depth effect)
+      shadowScale.value = 1 - progress * 0.6;
+      shadowOpacity.value = 0.3 - progress * 0.25;
     })
     .onEnd((event) => {
       isDragging.value = false;
 
+      // Reset shadow
+      shadowScale.value = withSpring(1, { damping: 15 });
+      shadowOpacity.value = withTiming(0.3, { duration: 300 });
+
       // Check if the flick is strong enough (upward velocity)
       if (event.velocityY < THROW_VELOCITY_THRESHOLD) {
         // ========== SUCCESSFUL THROW ==========
+
+        // Haptic on release
+        runOnJS(triggerHapticRelease)();
 
         // Calculate horizontal drift from velocity
         const horizontalDrift = event.velocityX * 0.15;
@@ -148,24 +202,48 @@ export function ThrowableLog({ unusedCount, onThrow, disabled }: ThrowableLogPro
           withTiming(0, { duration: TRAJECTORY_DURATION * 0.3 })
         );
 
-        // Trigger ember burst at impact point
+        // Hide shadow during flight
+        shadowOpacity.value = withTiming(0, { duration: 150 });
+
+        // --- Enhanced ember burst at impact ---
+        // Main embers (outer ring)
         emberOpacity.value = withDelay(
           TRAJECTORY_DURATION * 0.8,
           withSequence(
-            withTiming(1, { duration: 100 }),
-            withTiming(0, { duration: 600, easing: Easing.out(Easing.cubic) })
+            withTiming(1, { duration: 80 }),
+            withTiming(0, { duration: 700, easing: Easing.out(Easing.cubic) })
           )
         );
         emberScale.value = withDelay(
           TRAJECTORY_DURATION * 0.8,
           withSequence(
-            withTiming(1.5, { duration: 200, easing: Easing.out(Easing.cubic) }),
-            withTiming(2.5, { duration: 500, easing: Easing.out(Easing.cubic) })
+            withTiming(1.8, { duration: 200, easing: Easing.out(Easing.cubic) }),
+            withTiming(3, { duration: 600, easing: Easing.out(Easing.cubic) })
+          )
+        );
+
+        // Inner sparks (bright white/gold, smaller, faster)
+        sparkOpacity.value = withDelay(
+          TRAJECTORY_DURATION * 0.75,
+          withSequence(
+            withTiming(1, { duration: 60 }),
+            withTiming(0, { duration: 400, easing: Easing.out(Easing.cubic) })
+          )
+        );
+        sparkScale.value = withDelay(
+          TRAJECTORY_DURATION * 0.75,
+          withSequence(
+            withTiming(1.2, { duration: 100, easing: Easing.out(Easing.cubic) }),
+            withTiming(2, { duration: 350, easing: Easing.out(Easing.cubic) })
           )
         );
 
         // Fire the callback
         runOnJS(triggerThrow)();
+
+        // Trigger haptic + fire impact VFX at the moment of impact
+        // (dispatched to JS thread, then setTimeout runs there)
+        runOnJS(scheduleImpact)();
 
         // Respawn the log after delay
         translateX.value = withDelay(RESPAWN_DELAY + TRAJECTORY_DURATION, withSpring(0, { damping: 15 }));
@@ -176,7 +254,12 @@ export function ThrowableLog({ unusedCount, onThrow, disabled }: ThrowableLogPro
           RESPAWN_DELAY + TRAJECTORY_DURATION,
           withTiming(1, { duration: 300 })
         );
+        // Reset shadow on respawn
+        shadowOpacity.value = withDelay(RESPAWN_DELAY + TRAJECTORY_DURATION, withTiming(0.3, { duration: 300 }));
+        shadowScale.value = withDelay(RESPAWN_DELAY + TRAJECTORY_DURATION, withSpring(1, { damping: 15 }));
+        // Reset bursts
         emberScale.value = withDelay(RESPAWN_DELAY + TRAJECTORY_DURATION, withTiming(0, { duration: 0 }));
+        sparkScale.value = withDelay(RESPAWN_DELAY + TRAJECTORY_DURATION, withTiming(0, { duration: 0 }));
       } else {
         // ========== FAILED THROW — snap back ==========
         translateX.value = withSpring(0, { damping: 15, stiffness: 150 });
@@ -197,10 +280,27 @@ export function ThrowableLog({ unusedCount, onThrow, disabled }: ThrowableLogPro
     opacity: opacity.value,
   }));
 
+  // Drag shadow — stays at the bottom, shrinks as the log rises
+  const dragShadowStyle = useAnimatedStyle(() => ({
+    opacity: shadowOpacity.value,
+    transform: [
+      { scaleX: shadowScale.value },
+      { scaleY: shadowScale.value * 0.4 },
+    ],
+  }));
+
   const emberBurstStyle = useAnimatedStyle(() => ({
     opacity: emberOpacity.value,
     transform: [
       { scale: emberScale.value },
+      { translateY: FIRE_TARGET_Y },
+    ],
+  }));
+
+  const sparkBurstStyle = useAnimatedStyle(() => ({
+    opacity: sparkOpacity.value,
+    transform: [
+      { scale: sparkScale.value },
       { translateY: FIRE_TARGET_Y },
     ],
   }));
@@ -211,22 +311,44 @@ export function ThrowableLog({ unusedCount, onThrow, disabled }: ThrowableLogPro
 
   return (
     <View style={styles.wrapper}>
-      {/* Ember burst effect (at fire position) */}
+      {/* Ember burst effect (at fire position) — outer ring */}
       <Animated.View style={[styles.emberContainer, emberBurstStyle]}>
         {Array.from({ length: NUM_EMBERS }).map((_, i) => {
           const angle = (i / NUM_EMBERS) * Math.PI * 2;
-          const radius = 20 + Math.random() * 15;
+          const radius = 20 + Math.random() * 20;
+          const size = 5 + Math.random() * 6;
           return (
             <View
-              key={i}
+              key={`ember-${i}`}
               style={[
                 styles.ember,
                 {
                   backgroundColor: EMBER_COLORS[i % EMBER_COLORS.length],
-                  left: Math.cos(angle) * radius + LOG_SIZE / 2 - 4,
-                  top: Math.sin(angle) * radius + LOG_SIZE / 2 - 4,
-                  width: 6 + Math.random() * 4,
-                  height: 6 + Math.random() * 4,
+                  left: Math.cos(angle) * radius + LOG_SIZE / 2 - size / 2,
+                  top: Math.sin(angle) * radius + LOG_SIZE / 2 - size / 2,
+                  width: size,
+                  height: size,
+                },
+              ]}
+            />
+          );
+        })}
+      </Animated.View>
+
+      {/* Inner spark burst — bright white/gold (at fire position) */}
+      <Animated.View style={[styles.emberContainer, sparkBurstStyle]}>
+        {Array.from({ length: NUM_SPARKS }).map((_, i) => {
+          const angle = (i / NUM_SPARKS) * Math.PI * 2 + Math.PI / 6;
+          const radius = 10 + Math.random() * 12;
+          return (
+            <View
+              key={`spark-${i}`}
+              style={[
+                styles.spark,
+                {
+                  backgroundColor: SPARK_COLORS[i % SPARK_COLORS.length],
+                  left: Math.cos(angle) * radius + LOG_SIZE / 2 - 3,
+                  top: Math.sin(angle) * radius + LOG_SIZE / 2 - 3,
                 },
               ]}
             />
@@ -239,6 +361,9 @@ export function ThrowableLog({ unusedCount, onThrow, disabled }: ThrowableLogPro
         <Text style={styles.hintArrow}>↑</Text>
         <Text style={styles.hintText}>Flick to throw</Text>
       </Animated.View>
+
+      {/* Drag shadow (stays at rest position, shrinks as log rises) */}
+      <Animated.View style={[styles.dragShadow, dragShadowStyle]} pointerEvents="none" />
 
       {/* The draggable log */}
       <GestureDetector gesture={panGesture}>
@@ -292,6 +417,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255, 107, 53, 0.2)',
   },
+  // --- Drag shadow ---
+  dragShadow: {
+    position: 'absolute',
+    bottom: 36, // just below the log's resting position
+    width: LOG_SIZE * 0.8,
+    height: 12,
+    borderRadius: LOG_SIZE,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+  },
   // --- Hint ---
   hintContainer: {
     alignItems: 'center',
@@ -320,6 +454,13 @@ const styles = StyleSheet.create({
   ember: {
     position: 'absolute',
     borderRadius: 999,
+  },
+  spark: {
+    position: 'absolute',
+    width: 6,
+    height: 6,
+    borderRadius: 1,
+    transform: [{ rotate: '45deg' }],
   },
   // --- Count ---
   count: {

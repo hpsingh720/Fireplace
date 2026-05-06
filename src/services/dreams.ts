@@ -1,20 +1,15 @@
 // ============================================================
-// Dreams Service
+// Dreams Service – via Render API
 // ============================================================
 
-import { supabase } from './supabase';
+import { api } from './api';
 import type { Dream } from '../types';
 
 export async function getDream(userId: string): Promise<Dream | null> {
-  const { data, error } = await supabase
-    .from('dreams')
-    .select('*')
-    .eq('user_id', userId)
-    .single();
-
-  if (error && error.code === 'PGRST116') return null; // no rows
-  if (error) throw error;
-  return data;
+  // userId is kept in signature for compatibility but the server
+  // determines ownership from the JWT token
+  const data = await api<{ dream: Dream | null }>('/dreams');
+  return data.dream;
 }
 
 export async function createDream(
@@ -22,21 +17,13 @@ export async function createDream(
   title: string,
   description?: string
 ): Promise<Dream> {
-  const { data, error } = await supabase
-    .from('dreams')
-    .insert({ user_id: userId, title, description: description || null })
-    .select()
-    .single();
-
-  if (error) throw error;
-  return data;
+  const data = await api<{ dream: Dream }>('/dreams', {
+    method: 'POST',
+    body: { title, description: description || null },
+  });
+  return data.dream;
 }
 
 export async function deleteDream(dreamId: string): Promise<void> {
-  const { error } = await supabase
-    .from('dreams')
-    .delete()
-    .eq('id', dreamId);
-
-  if (error) throw error;
+  await api(`/dreams/${dreamId}`, { method: 'DELETE' });
 }

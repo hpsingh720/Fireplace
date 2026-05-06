@@ -5,24 +5,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getDream, createDream as createDreamService, deleteDream } from '../services/dreams';
 import { initializeFireState } from '../services/fire';
-import { generateMilestonesWithAI } from '../services/ai';
-import { supabase } from '../services/supabase';
+import { api } from '../services/api';
 import type { Dream } from '../types';
-
-// Generate milestones using Claude AI and insert into Supabase
-async function generateAndInsertMilestones(dreamId: string, dreamTitle: string) {
-  const milestoneTitles = await generateMilestonesWithAI(dreamTitle);
-
-  const milestones = milestoneTitles.map((title, index) => ({
-    dream_id: dreamId,
-    title,
-    order: index + 1,
-    completed: false,
-  }));
-
-  const { error } = await supabase.from('milestones').insert(milestones);
-  if (error) throw error;
-}
 
 export function useDream(userId: string | undefined) {
   const [dream, setDream] = useState<Dream | null>(null);
@@ -58,8 +42,11 @@ export function useDream(userId: string | undefined) {
       // Initialize fire state for user
       await initializeFireState(userId);
 
-      // Generate milestones via Claude AI
-      await generateAndInsertMilestones(newDream.id, newDream.title);
+      // Generate milestones via server-side Claude AI
+      await api('/ai/milestones', {
+        method: 'POST',
+        body: { dream_id: newDream.id, dream_title: newDream.title },
+      });
 
       return newDream;
     } catch (err: any) {

@@ -17,10 +17,13 @@ import {
 } from 'react-native';
 import { Colors, FontSize, FontWeight, Spacing, BorderRadius, Shadows } from '@/src/constants/theme';
 import { signIn, signUp } from '@/src/services/auth';
+import { useAuth } from '@/src/hooks/useAuth';
+import { router } from 'expo-router';
 
 type Mode = 'signin' | 'signup';
 
 export default function LoginScreen() {
+  const { refreshUser } = useAuth();
   const [mode, setMode] = useState<Mode>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -47,16 +50,12 @@ export default function LoginScreen() {
     try {
       if (isSignUp) {
         await signUp(email.trim(), password);
-        Alert.alert(
-          'Account created! 🎉',
-          'Check your email to confirm your account, then sign in.',
-          [{ text: 'Sign In', onPress: () => { setMode('signin'); setPassword(''); setConfirmPassword(''); } }],
-        );
       } else {
         await signIn(email.trim(), password);
-        // AuthProvider's onAuthStateChange will pick up the session
-        // and AuthGuard will redirect to /(tabs) automatically.
       }
+      // Refresh the auth context so AuthGuard redirects
+      await refreshUser();
+      router.replace('/(tabs)/fire');
     } catch (e: any) {
       Alert.alert('Error', e.message || 'Something went wrong.');
     } finally {
