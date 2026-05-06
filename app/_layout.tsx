@@ -9,16 +9,19 @@ import { Stack, router, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import 'react-native-reanimated';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AuthProvider, useAuth } from '@/src/hooks/useAuth';
 
 export { ErrorBoundary } from 'expo-router';
 
 export const unstable_settings = {
-  initialRouteName: '(auth)',
+  initialRouteName: 'index',
 };
 
-SplashScreen.preventAutoHideAsync();
+// Hide the native splash screen immediately so Expo Go's icon
+// doesn't linger — our Lottie flame handles the visual splash.
+SplashScreen.hideAsync();
 
 function AuthGuard({ children }: { children: React.ReactNode }) {
   const { user, initialized } = useAuth();
@@ -28,6 +31,11 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
     if (!initialized) return;
 
     const inAuthGroup = segments[0] === '(auth)';
+    const onSplash = segments.length === 0 || segments[0] === undefined || segments[0] === 'index';
+
+    // Don't redirect if we're on the splash/index screen –
+    // the Lottie animation handles its own navigation.
+    if (onSplash) return;
 
     if (!user && !inAuthGroup) {
       // Not signed in → go to login
@@ -51,14 +59,6 @@ export default function RootLayout() {
     if (error) throw error;
   }, [error]);
 
-  useEffect(() => {
-    if (loaded) {
-      SplashScreen.hideAsync();
-    }
-  }, [loaded]);
-
-  if (!loaded) return null;
-
   // Force dark theme
   const darkTheme = {
     ...DarkTheme,
@@ -72,17 +72,19 @@ export default function RootLayout() {
   };
 
   return (
-    <AuthProvider>
-      <ThemeProvider value={darkTheme}>
-        <AuthGuard>
-          <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="index" />
-            <Stack.Screen name="(auth)" />
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="onboarding" options={{ presentation: 'modal' }} />
-          </Stack>
-        </AuthGuard>
-      </ThemeProvider>
-    </AuthProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <AuthProvider>
+        <ThemeProvider value={darkTheme}>
+          <AuthGuard>
+            <Stack screenOptions={{ headerShown: false }}>
+              <Stack.Screen name="index" />
+              <Stack.Screen name="(auth)" />
+              <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="onboarding" options={{ presentation: 'modal' }} />
+            </Stack>
+          </AuthGuard>
+        </ThemeProvider>
+      </AuthProvider>
+    </GestureHandlerRootView>
   );
 }

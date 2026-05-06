@@ -1,41 +1,26 @@
 // ============================================================
-// Fire State Service
+// Fire State Service – via Render API
 // ============================================================
 
-import { supabase } from './supabase';
+import { api } from './api';
 import type { FireState } from '../types';
 
 export async function getFireState(userId: string): Promise<FireState> {
-  const { data, error } = await supabase
-    .from('fire_state')
-    .select('*')
-    .eq('user_id', userId)
-    .single();
-
-  // If no fire state exists yet, return a default
-  if (error && error.code === 'PGRST116') {
-    return { user_id: userId, intensity: 0, last_updated: new Date().toISOString() };
-  }
-  if (error) throw error;
-  return data;
+  const data = await api<{ fire_state: FireState }>('/fire');
+  return data.fire_state;
 }
 
 export async function addLogToFire(logId: string) {
-  const { data, error } = await supabase.rpc('add_log_to_fire', {
-    p_log_id: logId,
+  const data = await api('/fire/add-log', {
+    method: 'POST',
+    body: { log_id: logId },
   });
-
-  if (error) throw error;
   return data;
 }
 
 export async function initializeFireState(userId: string): Promise<FireState> {
-  const { data, error } = await supabase
-    .from('fire_state')
-    .upsert({ user_id: userId, intensity: 0, last_updated: new Date().toISOString() })
-    .select()
-    .single();
-
-  if (error) throw error;
-  return data;
+  const data = await api<{ fire_state: FireState }>('/fire/init', {
+    method: 'POST',
+  });
+  return data.fire_state;
 }

@@ -3,52 +3,76 @@
 // ============================================================
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { Session, User } from '@supabase/supabase-js';
-import { supabase } from '../services/supabase';
+import { getToken } from '../services/api';
+import { getCurrentUser } from '../services/auth';
+
+export interface AppUser {
+  id: string;
+  email: string;
+  created_at: string;
+}
 
 interface AuthContextType {
-  user: User | null;
-  session: Session | null;
+  user: AppUser | null;
   loading: boolean;
   initialized: boolean;
+  /** Call after signup/signin to refresh user state */
+  refreshUser: () => Promise<void>;
+  /** Call after signOut to clear user state */
+  clearUser: () => void;
 }
 
 const AuthContext = createContext<AuthContextType>({
   user: null,
-  session: null,
   loading: true,
   initialized: false,
+  refreshUser: async () => {},
+  clearUser: () => {},
 });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [session, setSession] = useState<Session | null>(null);
+  const [user, setUser] = useState<AppUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [initialized, setInitialized] = useState(false);
 
+  // Check for existing session on mount
   useEffect(() => {
-    // Get initial session
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      setLoading(false);
-      setInitialized(true);
-    });
-
-    // Listen for auth changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (_event, session) => {
-        setSession(session);
-        setUser(session?.user ?? null);
-        setLoading(false);
-      }
-    );
-
-    return () => subscription.unsubscribe();
+    checkSession();
   }, []);
 
+  async function checkSession() {
+    try {
+      const token = await getToken();
+      if (token) {
+        const userData = await getCurrentUser();
+        setUser(userData);
+      }
+    } catch (err) {
+      // Token expired or invalid — clear it silently
+      console.warn('Session check failed:', err);
+      setUser(null);
+    } finally {
+      setLoading(false);
+      setInitialized(true);
+    }
+  }
+
+  async function refreshUser() {
+    try {
+      const userData = await getCurrentUser();
+      setUser(userData);
+    } catch (err) {
+      console.error('Failed to refresh user:', err);
+      setUser(null);
+    }
+  }
+
+  function clearUser() {
+    setUser(null);
+  }
+
   return (
-    <AuthContext.Provider value={{ user, session, loading, initialized }}>
+    <AuthContext.Provider value={{ user, loading, initialized, refreshUser, clearUser }}>
       {children}
     </AuthContext.Provider>
   );

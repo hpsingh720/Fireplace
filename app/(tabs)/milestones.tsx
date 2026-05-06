@@ -53,6 +53,7 @@ export default function MilestonesScreen() {
         <View style={styles.progressBar}>
           <View style={[styles.progressFill, { width: `${progress * 100}%` }]} />
         </View>
+        <Text style={styles.progressHint}>🪵 Complete a milestone to earn a log for your fire</Text>
       </View>
 
       {loading && milestones.length === 0 ? (
@@ -78,6 +79,7 @@ const styles = StyleSheet.create({
   progressTitle: { color: Colors.dark.textSecondary, fontSize: FontSize.sm, fontWeight: FontWeight.medium, marginBottom: Spacing.sm },
   progressBar: { height: 6, backgroundColor: Colors.dark.surfaceLight, borderRadius: 3, overflow: 'hidden' },
   progressFill: { height: '100%', backgroundColor: Colors.fire.ember, borderRadius: 3 },
+  progressHint: { color: Colors.dark.textMuted, fontSize: FontSize.xs, marginTop: Spacing.sm, fontStyle: 'italic' },
   list: { padding: Spacing.md, paddingBottom: Spacing.xxl },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: Spacing.xxl, backgroundColor: Colors.dark.background },

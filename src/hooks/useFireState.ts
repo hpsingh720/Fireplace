@@ -32,10 +32,15 @@ export function useFireState(userId: string | undefined) {
   const addLogToFire = async (logId: string) => {
     try {
       await addLogToFireService(logId);
-      // Optimistic update
+      // Optimistic update — adding a log resets decay since last_updated becomes now()
       setFireState((prev) =>
         prev
-          ? { ...prev, intensity: prev.intensity + 1, last_updated: new Date().toISOString() }
+          ? {
+              ...prev,
+              intensity: prev.intensity + 1,
+              display_intensity: (prev.display_intensity ?? prev.intensity) + 1,
+              last_updated: new Date().toISOString(),
+            }
           : prev
       );
     } catch (err: any) {
